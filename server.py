@@ -1,4 +1,4 @@
-"""Local Python HTTP server exposing /api/weather, /api/health, and public/ assets."""
+"""Local & Vercel Python HTTP server exposing /api/weather, /api/health, and public/ assets."""
 
 from __future__ import annotations
 
@@ -16,8 +16,57 @@ from weather_service import build_health_http_response, build_weather_http_respo
 PUBLIC_DIR = Path(__file__).resolve().parent / "public"
 
 
-class WeatherRequestHandler(BaseHTTPRequestHandler):
-    """Serve public/ assets locally and route /api/* via weather_service."""
+def _send_json(req: BaseHTTPRequestHandler, status_code: int, payload: dict[str, Any]) -> None:
+    body = json.dumps(payload).encode("utf-8")
+    req.send_response(status_code)
+    req.send_header("Content-Type", "application/json; charset=utf-8")
+    req.send_header("Content-Length", str(len(body)))
+    req.send_header("Cache-Control", "no-store")
+    req.end_headers()
+    req.wfile.write(body)
+
+
+def _serve_public(req: BaseHTTPRequestHandler, rel_path: str) -> None:
+    clean_rel = "index.html" if rel_path in ("", "/") else rel_path.lstrip("/")
+    target = (PUBLIC_DIR / clean_rel).resolve()
+
+    # Guard against path traversal outside public/
+    if PUBLIC_DIR.resolve() not in target.parents and target != PUBLIC_DIR.resolve():
+        _send_json(req, 403, {"error": "Forbidden"})
+        return
+
+    if not target.is_file():
+        _send_json(req, 404, {"error": "Asset not found"})
+        return
+
+    content_type, _ = mimetypes.guess_type(str(target))
+    data = target.read_bytes()
+    req.send_response(200)
+    req.send_header("Content-Type", f"{content_type or 'application/octet-stream'}; charset=utf-8")
+    req.send_header("Content-Length", str(len(data)))
+    req.end_headers()
+    req.wfile.write(data)
+
+
+def handle_get_request(req: BaseHTTPRequestHandler) -> None:
+    """Shared GET router for both local server and Vercel handler."""
+    parsed = urlparse(req.path)
+
+    if parsed.path == "/api/health":
+        status_code, payload = build_health_http_response()
+        _send_json(req, status_code, payload)
+        return
+
+    if parsed.path == "/api/weather":
+        status_code, payload = build_weather_http_response(parsed.query)
+        _send_json(req, status_code, payload)
+        return
+
+    _serve_public(req, parsed.path)
+
+
+class handler(BaseHTTPRequestHandler):
+    """HTTP request handler recognized by Vercel's Python AST entrypoint scanner."""
 
     server_version = "AeroCastWeather/1.0"
 
@@ -25,60 +74,17 @@ class WeatherRequestHandler(BaseHTTPRequestHandler):
         """Keep server logs concise and clean."""
         print(f"[Server] {self.address_string()} - {format % args}")
 
-    def _send_json(self, status_code: int, payload: dict[str, Any]) -> None:
-        body = json.dumps(payload).encode("utf-8")
-        self.send_response(status_code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _serve_public(self, rel_path: str) -> None:
-        clean_rel = "index.html" if rel_path in ("", "/") else rel_path.lstrip("/")
-        target = (PUBLIC_DIR / clean_rel).resolve()
-
-        # Guard against path traversal outside public/
-        if PUBLIC_DIR.resolve() not in target.parents and target != PUBLIC_DIR.resolve():
-            self._send_json(403, {"error": "Forbidden"})
-            return
-
-        if not target.is_file():
-            self._send_json(404, {"error": "Asset not found"})
-            return
-
-        content_type, _ = mimetypes.guess_type(str(target))
-        data = target.read_bytes()
-        self.send_response(200)
-        self.send_header("Content-Type", f"{content_type or 'application/octet-stream'}; charset=utf-8")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
     def do_GET(self) -> None:
-        parsed = urlparse(self.path)
-
-        if parsed.path == "/api/health":
-            status_code, payload = build_health_http_response()
-            self._send_json(status_code, payload)
-            return
-
-        if parsed.path == "/api/weather":
-            status_code, payload = build_weather_http_response(parsed.query)
-            self._send_json(status_code, payload)
-            return
-
-        self._serve_public(parsed.path)
+        handle_get_request(self)
 
 
-# Vercel Python runtime looks for a top-level `handler` BaseHTTPRequestHandler subclass.
-handler = WeatherRequestHandler
+WeatherRequestHandler = handler
 
 
 def run_server(host: str = "127.0.0.1", port: int = 8000, open_browser: bool = True) -> None:
     """Start the HTTP server and optionally launch the default web browser."""
     server_port = int(os.getenv("PORT", port))
-    httpd = ThreadingHTTPServer((host, server_port), WeatherRequestHandler)
+    httpd = ThreadingHTTPServer((host, server_port), handler)
     url = f"http://{host}:{server_port}"
     print(f"AeroCast Weather Dashboard running at {url}")
     print("Press Ctrl+C to stop.")

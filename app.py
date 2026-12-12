@@ -3,8 +3,16 @@
 from __future__ import annotations
 
 import argparse
+from http.server import BaseHTTPRequestHandler
 
-from server import WeatherRequestHandler as handler
+from server import handle_get_request
+
+
+class handler(BaseHTTPRequestHandler):
+    """Vercel-compatible top-level BaseHTTPRequestHandler entrypoint."""
+
+    def do_GET(self) -> None:
+        handle_get_request(self)
 
 
 def main() -> None:

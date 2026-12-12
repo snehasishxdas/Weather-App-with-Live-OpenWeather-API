@@ -1,0 +1,12 @@
+[project]
+name = "aerocast-weather"
+version = "1.0.0"
+description = "Weather App with Live OpenWeather API (Web Dashboard, CLI, and Tkinter)"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.31.0",
+    "python-dotenv>=1.0.0",
+]
+
+[tool.vercel]
+entrypoint = "server:handler"
