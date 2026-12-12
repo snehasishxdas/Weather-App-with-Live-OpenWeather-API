@@ -71,6 +71,10 @@ class WeatherRequestHandler(BaseHTTPRequestHandler):
         self._serve_public(parsed.path)
 
 
+# Vercel Python runtime looks for a top-level `handler` BaseHTTPRequestHandler subclass.
+handler = WeatherRequestHandler
+
+
 def run_server(host: str = "127.0.0.1", port: int = 8000, open_browser: bool = True) -> None:
     """Start the HTTP server and optionally launch the default web browser."""
     server_port = int(os.getenv("PORT", port))

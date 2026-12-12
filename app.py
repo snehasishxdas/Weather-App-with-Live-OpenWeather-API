@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 
+from server import WeatherRequestHandler as handler
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(
