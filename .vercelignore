@@ -1,0 +1,10 @@
+# Never upload local secrets or dev/test artifacts to Vercel
+.env
+.env.local
+.git/
+__pycache__/
+*.pyc
+.venv/
+venv/
+tests/
+project-5-guide (1).pdf

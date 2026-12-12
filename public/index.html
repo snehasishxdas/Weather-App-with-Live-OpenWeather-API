@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AeroCast — Live OpenWeather Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="theme-clear-day">
+  <!-- Ambient weather backdrop -->
+  <div class="sky-backdrop" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <canvas id="weather-particles"></canvas>
+    <div class="noise-overlay"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Header & Search Controls -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none">
+            <circle cx="15" cy="14" r="6.5" fill="url(#brandSun)" />
+            <path
+              d="M11 27h14.5a5.5 5.5 0 0 0 .6-10.97A7.5 7.5 0 0 0 11.4 17.5 4.75 4.75 0 0 0 11 27Z"
+              fill="rgba(241, 245, 249, 0.92)"
+            />
+            <defs>
+              <linearGradient id="brandSun" x1="9" y1="8" x2="21" y2="20" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FDE047" />
+                <stop offset="1" stop-color="#F97316" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div>
+          <span class="brand-name">AeroCast</span>
+          <span class="brand-sub">Live OpenWeather Telemetry</span>
+        </div>
+      </div>
+
+      <form id="search-form" class="search-bar" autocomplete="off">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" stroke-linecap="round" />
+        </svg>
+        <input
+          id="city-input"
+          type="text"
+          placeholder="Search city (e.g. London, Tokyo, Mumbai)..."
+          aria-label="City name"
+        />
+        <kbd class="shortcut-hint" title="Press / to focus">/</kbd>
+        <button type="submit" id="search-btn" class="search-submit">Search</button>
+      </form>
+
+      <div class="topbar-actions">
+        <div class="unit-toggle" role="group" aria-label="Temperature units">
+          <button type="button" class="unit-btn active" data-unit="metric">°C</button>
+          <button type="button" class="unit-btn" data-unit="imperial">°F</button>
+        </div>
+        <button type="button" id="refresh-btn" class="icon-btn" title="Force refresh from OpenWeather API">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" stroke-linecap="round" />
+            <path d="M21 3v6h-6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+        <div id="source-badge" class="source-badge">
+          <span class="pulse-dot"></span>
+          <span id="source-badge-text">Connecting...</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Quick City Pills & Recent Searches -->
+    <nav class="city-ribbon" aria-label="Quick city selection">
+      <div class="ribbon-group">
+        <span class="ribbon-label">Popular</span>
+        <div class="chip-list" id="preset-chips">
+          <button type="button" class="city-chip" data-city="London">London</button>
+          <button type="button" class="city-chip" data-city="Tokyo">Tokyo</button>
+          <button type="button" class="city-chip" data-city="New York">New York</button>
+          <button type="button" class="city-chip" data-city="Mumbai">Mumbai</button>
+          <button type="button" class="city-chip" data-city="Paris">Paris</button>
+          <button type="button" class="city-chip" data-city="Sydney">Sydney</button>
+        </div>
+      </div>
+      <div class="ribbon-group" id="recent-group" hidden>
+        <span class="ribbon-label">Recent</span>
+        <div class="chip-list" id="recent-chips"></div>
+      </div>
+    </nav>
+
+    <!-- Error Banner -->
+    <section id="error-banner" class="error-banner glass-card" hidden role="alert">
+      <div class="error-icon-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 8v5" stroke-linecap="round" />
+          <circle cx="12" cy="16.5" r="0.75" fill="currentColor" stroke="none" />
+        </svg>
+      </div>
+      <div class="error-content">
+        <h2 id="error-title">Unable to load live weather</h2>
+        <p id="error-message"></p>
+        <div class="error-actions">
+          <button type="button" id="retry-btn" class="btn-secondary">Retry Live API</button>
+          <button type="button" id="sample-preview-btn" class="btn-ghost" hidden>
+            Preview UI with Sample Data
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Dashboard Grid -->
+    <main id="dashboard" class="dashboard">
+      <!-- Top Row: Hero Card + Bento Telemetry -->
+      <section class="hero-grid">
+        <!-- Hero Weather Card -->
+        <article class="hero-card glass-card">
+          <div class="hero-top">
+            <div>
+              <div class="location-line">
+                <h1 id="city-name">—</h1>
+                <span id="country-pill" class="country-pill">--</span>
+              </div>
+              <p id="local-time" class="local-time">—</p>
+              <p id="coord-line" class="coord-line">—</p>
+            </div>
+            <div id="hero-illustration" class="hero-illustration" aria-hidden="true"></div>
+          </div>
+
+          <div class="hero-temp-row">
+            <div class="temp-primary">
+              <span id="current-temp" class="temp-value">--</span>
+              <span id="current-unit" class="temp-unit">°C</span>
+            </div>
+            <div class="condition-meta">
+              <p id="condition-desc" class="condition-desc">—</p>
+              <p class="feels-line">
+                Feels like <strong id="feels-like">--</strong>
+                <span class="dot-sep">•</span>
+                H: <strong id="temp-max">--</strong> / L: <strong id="temp-min">--</strong>
+              </p>
+            </div>
+          </div>
+
+          <!-- Daylight Sun Arc -->
+          <div class="daylight-panel">
+            <div class="daylight-header">
+              <span>Daylight Cycle</span>
+              <span id="daylight-duration" class="mono-dim">—</span>
+            </div>
+            <div class="sun-arc-wrap">
+              <svg id="sun-arc-svg" viewBox="0 0 320 92" class="sun-arc-svg">
+                <defs>
+                  <linearGradient id="sunArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#fb923c" stop-opacity="0.35" />
+                    <stop offset="50%" stop-color="#fde047" stop-opacity="0.95" />
+                    <stop offset="100%" stop-color="#f97316" stop-opacity="0.35" />
+                  </linearGradient>
+                </defs>
+                <line x1="20" y1="74" x2="300" y2="74" stroke="rgba(148,163,184,0.22)" stroke-dasharray="4 4" />
+                <path
+                  d="M 28 74 A 132 108 0 0 1 292 74"
+                  fill="none"
+                  stroke="rgba(148,163,184,0.18)"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                />
+                <path
+                  id="sun-arc-progress"
+                  d="M 28 74 A 132 108 0 0 1 292 74"
+                  fill="none"
+                  stroke="url(#sunArcGrad)"
+                  stroke-width="3.5"
+                  stroke-linecap="round"
+                />
+                <circle id="sun-marker-glow" cx="160" cy="20" r="11" fill="rgba(253, 224, 71, 0.24)" />
+                <circle id="sun-marker" cx="160" cy="20" r="5.5" fill="#fde047" />
+              </svg>
+            </div>
+            <div class="daylight-times">
+              <div>
+                <span class="sun-label">Sunrise</span>
+                <strong id="sunrise-time" class="mono-val">--:--</strong>
+              </div>
+              <div class="align-right">
+                <span class="sun-label">Sunset</span>
+                <strong id="sunset-time" class="mono-val">--:--</strong>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Atmospheric Metrics Bento Grid -->
+        <div class="metrics-bento">
+          <article class="metric-card glass-card">
+            <div class="metric-head">
+              <span class="metric-title">Humidity</span>
+              <span class="metric-tag" id="humidity-tag">—</span>
+            </div>
+            <div class="metric-body">
+              <strong class="metric-value" id="humidity-val">--%</strong>
+              <div class="progress-track">
+                <div class="progress-fill humidity-fill" id="humidity-bar" style="width: 0%"></div>
+              </div>
+            </div>
+          </article>
+
+          <article class="metric-card glass-card">
+            <div class="metric-head">
+              <span class="metric-title">Wind</span>
+              <span class="metric-tag" id="wind-dir-label">--</span>
+            </div>
+            <div class="metric-body wind-body">
+              <div>
+                <strong class="metric-value" id="wind-val">--</strong>
+                <span class="metric-sub" id="wind-gust">Gust: --</span>
+              </div>
+              <div class="compass-dial" aria-hidden="true">
+                <span class="compass-n">N</span>
+                <div id="compass-needle" class="compass-needle"></div>
+              </div>
+            </div>
+          </article>
+
+          <article class="metric-card glass-card">
+            <div class="metric-head">
+              <span class="metric-title">Pressure</span>
+              <span class="metric-tag" id="pressure-tag">—</span>
+            </div>
+            <div class="metric-body">
+              <strong class="metric-value" id="pressure-val">-- hPa</strong>
+              <span class="metric-sub">Sea-level atmospheric</span>
+            </div>
+          </article>
+
+          <article class="metric-card glass-card">
+            <div class="metric-head">
+              <span class="metric-title">Visibility</span>
+              <span class="metric-tag" id="visibility-tag">—</span>
+            </div>
+            <div class="metric-body">
+              <strong class="metric-value" id="visibility-val">-- km</strong>
+              <span class="metric-sub">Horizontal range</span>
+            </div>
+          </article>
+
+          <article class="metric-card glass-card">
+            <div class="metric-head">
+              <span class="metric-title">Cloud Cover</span>
+              <span class="metric-tag" id="clouds-tag">—</span>
+            </div>
+            <div class="metric-body">
+              <strong class="metric-value" id="clouds-val">--%</strong>
+              <div class="progress-track">
+                <div class="progress-fill clouds-fill" id="clouds-bar" style="width: 0%"></div>
+              </div>
+            </div>
+          </article>
+
+          <article class="metric-card glass-card">
+            <div class="metric-head">
+              <span class="metric-title">Rain Chance</span>
+              <span class="metric-tag">Next 3h</span>
+            </div>
+            <div class="metric-body">
+              <strong class="metric-value" id="pop-val">--%</strong>
+              <div class="progress-track">
+                <div class="progress-fill pop-fill" id="pop-bar" style="width: 0%"></div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 24-Hour Temperature & Precipitation Trend -->
+      <section class="glass-card chart-card">
+        <div class="section-header">
+          <div>
+            <h2>24-Hour Temperature &amp; Rain Trajectory</h2>
+            <p class="section-sub">3-hour OpenWeather interval snapshots</p>
+          </div>
+          <div class="chart-legend">
+            <span class="legend-item"><i class="dot temp-dot"></i> Temp</span>
+            <span class="legend-item"><i class="dot rain-dot"></i> Rain %</span>
+          </div>
+        </div>
+        <div id="hourly-chart-container" class="hourly-chart-container"></div>
+      </section>
+
+      <!-- 5-Day Forecast Section (Cards + Table Toggle) -->
+      <section class="glass-card forecast-section">
+        <div class="section-header">
+          <div>
+            <h2>5-Day Forecast</h2>
+            <p class="section-sub">Daily midday representative condition &amp; thermal range</p>
+          </div>
+          <div class="view-toggle" role="group" aria-label="Forecast layout">
+            <button type="button" class="view-btn active" data-view="cards">Cards</button>
+            <button type="button" class="view-btn" data-view="table">Table</button>
+          </div>
+        </div>
+
+        <div id="forecast-cards" class="forecast-cards"></div>
+
+        <div id="forecast-table-wrap" class="forecast-table-wrap" hidden>
+          <table class="forecast-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Day</th>
+                <th>Condition</th>
+                <th>Midday Temp</th>
+                <th>Min / Max</th>
+                <th>Humidity</th>
+                <th>Wind</th>
+                <th>Rain %</th>
+              </tr>
+            </thead>
+            <tbody id="forecast-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>Powered by Python &amp; OpenWeatherMap REST API</span>
+      <span>API key secured server-side via environment variables</span>
+    </footer>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
